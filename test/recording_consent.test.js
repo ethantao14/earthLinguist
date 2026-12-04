@@ -7,12 +7,16 @@ const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
 
 const START = '// ===== Recording consent';
 const END = '// ===== End recording consent';
-const VERSION = 'placeholder-v1';
+const VERSION = 'irb-2026-11-09';
 const DECLINED = 'Sorry, we cannot let you record without consent.';
-const PLACEHOLDER = "[PLACEHOLDER: paste Tom's Recording Consent Form text here. Do not edit this wording without IRB approval.]";
 const USER_1 = 'u0000000-0000-0000-0000-000000000001';
 const USER_2 = 'u0000000-0000-0000-0000-000000000002';
-const ALL_TRUE = { box1: true, box2: true };
+const BOXES = [
+  { key: 'age_18_or_older', label: 'I am age 18 or older.' },
+  { key: 'read_and_understood', label: 'I have read and understand the information above.' },
+  { key: 'agrees_to_participate', label: 'I want to participate in this research and record native-language descriptions for the EarthLinguist app.' },
+];
+const ALL_TRUE = { age_18_or_older: true, read_and_understood: true, agrees_to_participate: true };
 const NO_MODE = 'Please choose who you are recording first.';
 const MISSING_CONSENT = 'Consent for the person being recorded is missing. Please choose who you are recording again.';
 
@@ -322,7 +326,8 @@ async function consentForOther(h, name = '  Ana Lopez  ') {
   check('other button reads Recording for someone else', /<button\b[^>]*id=["']recording-mode-other["'][^>]*>\s*Recording for someone else\s*<\/button>/.test(tab3));
   check('consent page heading', /<h3[^>]*>\s*Recording Consent Form\s*<\/h3>/.test(tab3));
   const textBlock = tab3.match(/id=["']recording-consent-text["'][^>]*>([\s\S]*?)<\/div>/);
-  check('consent text holds the exact placeholder', !!textBlock && textBlock[1].trim() === PLACEHOLDER, textBlock ? textBlock[1].trim() : 'missing');
+  check('consent text is filled in', !!textBlock && textBlock[1].trim().length > 0, textBlock ? textBlock[1].trim() : 'missing');
+  check('no placeholder text left in tab3', !tab3.includes('PLACEHOLDER'));
   check('name label points at the name input',
     /<label\b[^>]*for=["']recording-subject-name["'][^>]*>\s*Name of the person being recorded\s*<\/label>/.test(tab3));
   const nameTag = openingTag(tab3, 'recording-subject-name');
@@ -392,9 +397,9 @@ async function consentForOther(h, name = '  Ana Lopez  ') {
     check('form version constant', h.value('RECORDING_CONSENT_FORM_VERSION') === VERSION);
     check('declined message constant', h.value('RECORDING_CONSENT_DECLINED_MESSAGE') === DECLINED);
     const boxes = h.value('RECORDING_CONSENT_BOXES');
-    check('two placeholder boxes keyed box1 and box2',
-      Array.isArray(boxes) && boxes.length === 2 && boxes[0].key === 'box1' && boxes[1].key === 'box2'
-      && boxes.every(b => typeof b.label === 'string' && b.label.includes('PLACEHOLDER')), JSON.stringify(boxes));
+    check('exactly the three IRB boxes, keys and labels in order',
+      Array.isArray(boxes) && JSON.stringify(boxes.map(b => ({ key: b.key, label: b.label }))) === JSON.stringify(BOXES), JSON.stringify(boxes));
+    check('no box label is a placeholder', Array.isArray(boxes) && boxes.every(b => !String(b.label).includes('PLACEHOLDER')));
     check('starts with no mode and no pending consent', h.value('recordingMode') === null && h.value('pendingOtherConsent') === null);
   });
 
@@ -431,7 +436,7 @@ async function consentForOther(h, name = '  Ana Lopez  ') {
       && steps.some(s => s.method === 'limit' && s.args[0] === 1), JSON.stringify(read));
     check('form shown alone', h.onlyForm());
     check('name field hidden for self', !h.nameShown());
-    check('one unticked checkbox per box', h.boxes().length === 2 && h.boxes().every(b => !b.checked), `${h.boxes().length} boxes`);
+    check('one unticked checkbox per box', h.boxes().length === 3 && h.boxes().every(b => !b.checked), `${h.boxes().length} boxes`);
     const boxText = h.el['recording-consent-boxes'].textContent;
     check('box labels are rendered', h.value('RECORDING_CONSENT_BOXES').every(b => boxText.includes(b.label)), boxText);
     check('both buttons enabled and visible, message empty',
@@ -579,6 +584,9 @@ async function consentForOther(h, name = '  Ana Lopez  ') {
     h.boxes()[0].checked = true;
     await h.submit(); await tick();
     check('one box ticked: no insert, wizard hidden', h.inserts().length === 0 && !h.wizardShown() && h.message().length > 0);
+    h.boxes()[1].checked = true;
+    await h.submit(); await tick();
+    check('two of three boxes ticked: no insert, wizard hidden', h.inserts().length === 0 && !h.wizardShown() && h.message().length > 0);
   });
 
   await scenario('admin self skips the db', async () => {
@@ -598,7 +606,7 @@ async function consentForOther(h, name = '  Ana Lopez  ') {
         h.onlyForm() && h.nameShown() && h.el['recording-subject-name'].value === '' && h.client.chains.length === 0,
         `calls ${h.client.chains.length}`);
       check(`${role}: boxes unticked, buttons ready, message empty`,
-        h.boxes().length === 2 && h.boxes().every(b => !b.checked) && !h.el['recording-consent-submit'].disabled
+        h.boxes().length === 3 && h.boxes().every(b => !b.checked) && !h.el['recording-consent-submit'].disabled
         && h.visible(h.el['recording-consent-submit']) && h.visible(h.el['recording-consent-decline']) && h.message() === '');
     }
     const h = harness({ reply: route(hasRow, ok) });
@@ -704,7 +712,7 @@ async function consentForOther(h, name = '  Ana Lopez  ') {
     check('next open asks for the mode again', h.onlyMode());
     await h.pickOther(); await tick();
     check('next someone-else form starts empty and unticked',
-      h.onlyForm() && h.el['recording-subject-name'].value === '' && h.boxes().length === 2 && h.boxes().every(b => !b.checked));
+      h.onlyForm() && h.el['recording-subject-name'].value === '' && h.boxes().length === 3 && h.boxes().every(b => !b.checked));
 
     const self = harness({ reply: route(hasRow, ok) });
     await self.open(); await tick();
@@ -736,7 +744,7 @@ async function consentForOther(h, name = '  Ana Lopez  ') {
       check(`${flow}: next open shows the mode choice again with the message cleared`, h.onlyMode() && h.message() === '', h.message());
       await (flow === 'self' ? h.pickSelf() : h.pickOther()); await tick();
       check(`${flow}: choosing again shows a fresh form`,
-        h.onlyForm() && h.boxes().length === 2 && h.boxes().every(b => !b.checked) && h.visible(h.el['recording-consent-boxes'])
+        h.onlyForm() && h.boxes().length === 3 && h.boxes().every(b => !b.checked) && h.visible(h.el['recording-consent-boxes'])
         && h.visible(h.el['recording-consent-submit']) && h.visible(h.el['recording-consent-decline']) && h.message() === '');
     }
   });
