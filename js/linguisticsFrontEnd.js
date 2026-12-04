@@ -3612,10 +3612,11 @@ function applyRoleVisibility() {
 }
 
 // ===== Creator consent (creators agree once before the Create Example wizard) =====
-const CREATOR_CONSENT_FORM_VERSION = 'placeholder-v1';
+const CREATOR_CONSENT_FORM_VERSION = 'irb-2026-11-09';
 const CREATOR_CONSENT_BOXES = [
-  { key: 'box1', label: '[PLACEHOLDER: creator consent box 1 text]' },
-  { key: 'box2', label: '[PLACEHOLDER: creator consent box 2 text]' },
+  { key: 'age_18_or_older', label: 'I am age 18 or older.' },
+  { key: 'read_and_understood', label: 'I have read and understand the information about creating tables above.' },
+  { key: 'agrees_to_participate', label: 'I want to participate in this research and construct tables for the EarthLinguist app.' },
 ];
 const CREATOR_CONSENT_DECLINED_MESSAGE = 'Sorry, we cannot let you create without consent.';
 
@@ -3754,10 +3755,11 @@ function declineCreatorConsent() {
 // ===== End creator consent
 
 // ===== Recording consent (asked before the Record wizard) =====
-const RECORDING_CONSENT_FORM_VERSION = 'placeholder-v1';
+const RECORDING_CONSENT_FORM_VERSION = 'irb-2026-11-09';
 const RECORDING_CONSENT_BOXES = [
-  { key: 'box1', label: '[PLACEHOLDER: recording consent box 1 text]' },
-  { key: 'box2', label: '[PLACEHOLDER: recording consent box 2 text]' },
+  { key: 'age_18_or_older', label: 'I am age 18 or older.' },
+  { key: 'read_and_understood', label: 'I have read and understand the information above.' },
+  { key: 'agrees_to_participate', label: 'I want to participate in this research and record native-language descriptions for the EarthLinguist app.' },
 ];
 const RECORDING_CONSENT_DECLINED_MESSAGE = 'Sorry, we cannot let you record without consent.';
 const RECORDING_CONSENT_MISSING_MESSAGE =
