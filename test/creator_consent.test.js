@@ -7,9 +7,14 @@ const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
 
 const START = '// ===== Creator consent';
 const END = '// ===== End creator consent';
-const VERSION = 'placeholder-v1';
+const VERSION = 'irb-2026-11-09';
 const DECLINED = 'Sorry, we cannot let you create without consent.';
-const PLACEHOLDER = "[PLACEHOLDER: paste Tom's Creator Consent Form text here. Do not edit this wording without IRB approval.]";
+const BOXES = [
+  { key: 'age_18_or_older', label: 'I am age 18 or older.' },
+  { key: 'read_and_understood', label: 'I have read and understand the information about creating tables above.' },
+  { key: 'agrees_to_participate', label: 'I want to participate in this research and construct tables for the EarthLinguist app.' },
+];
+const ALL_TRUE = { age_18_or_older: true, read_and_understood: true, agrees_to_participate: true };
 const USER_1 = 'u0000000-0000-0000-0000-000000000001';
 const USER_2 = 'u0000000-0000-0000-0000-000000000002';
 
@@ -251,7 +256,8 @@ const route = (read, write) => chain => chain.steps.some(s => s.method === 'inse
   check('consent page comes after the Create Example heading',
     tab4.indexOf('Create Example</h2>') >= 0 && tab4.indexOf('creator-consent-page') > tab4.indexOf('Create Example</h2>'));
   const textBlock = tab4.match(/id=["']creator-consent-text["'][^>]*>([\s\S]*?)<\/div>/);
-  check('consent text holds the exact placeholder', !!textBlock && textBlock[1].trim() === PLACEHOLDER, textBlock ? textBlock[1].trim() : 'missing');
+  check('consent text is filled in', !!textBlock && textBlock[1].trim().length > 0, textBlock ? textBlock[1].trim() : 'missing');
+  check('no placeholder text left in tab4', !tab4.includes('PLACEHOLDER'));
   check('submit button reads I consent', /<button\b[^>]*id=["']creator-consent-submit["'][^>]*>\s*I consent\s*<\/button>/.test(tab4));
   check('decline button reads I do not consent', /<button\b[^>]*id=["']creator-consent-decline["'][^>]*>\s*I do not consent\s*<\/button>/.test(tab4));
   check('message paragraph exists', /<p\b[^>]*id=["']creator-consent-message["'][^>]*>\s*<\/p>/.test(tab4));
@@ -295,9 +301,9 @@ const route = (read, write) => chain => chain.steps.some(s => s.method === 'inse
     check('form version constant', h.constant('CREATOR_CONSENT_FORM_VERSION') === VERSION);
     check('declined message constant', h.constant('CREATOR_CONSENT_DECLINED_MESSAGE') === DECLINED);
     const boxes = h.constant('CREATOR_CONSENT_BOXES');
-    check('two placeholder boxes keyed box1 and box2',
-      Array.isArray(boxes) && boxes.length === 2 && boxes[0].key === 'box1' && boxes[1].key === 'box2'
-      && boxes.every(b => typeof b.label === 'string' && b.label.includes('PLACEHOLDER')), JSON.stringify(boxes));
+    check('exactly the three IRB boxes, keys and labels in order',
+      Array.isArray(boxes) && JSON.stringify(boxes.map(b => ({ key: b.key, label: b.label }))) === JSON.stringify(BOXES), JSON.stringify(boxes));
+    check('no box label is a placeholder', Array.isArray(boxes) && boxes.every(b => !String(b.label).includes('PLACEHOLDER')));
   });
 
   await scenario('demo skips the gate', async () => {
@@ -325,7 +331,7 @@ const route = (read, write) => chain => chain.steps.some(s => s.method === 'inse
       !!read && read.steps.some(s => s.method === 'select') && eqs.includes(`user_id=${USER_1}`) && eqs.includes(`form_version=${VERSION}`),
       JSON.stringify(read));
     check('form shown, wizard hidden', h.formShown() && !h.wizardShown());
-    check('one unticked checkbox per box', h.boxes().length === 2 && h.boxes().every(b => !b.checked), `${h.boxes().length} boxes`);
+    check('one unticked checkbox per box', h.boxes().length === 3 && h.boxes().every(b => !b.checked), `${h.boxes().length} boxes`);
     const boxText = h.el['creator-consent-boxes'].textContent;
     check('box labels are rendered', h.constant('CREATOR_CONSENT_BOXES').every(b => boxText.includes(b.label)), boxText);
     check('both buttons enabled and visible, message empty',
@@ -357,6 +363,9 @@ const route = (read, write) => chain => chain.steps.some(s => s.method === 'inse
     h.boxes()[0].checked = true;
     await h.el['creator-consent-submit'].click(); await tick();
     check('one box ticked: no insert, wizard hidden', h.inserts().length === 0 && !h.wizardShown() && h.message().length > 0);
+    h.boxes()[1].checked = true;
+    await h.el['creator-consent-submit'].click(); await tick();
+    check('two of three boxes ticked: no insert, wizard hidden', h.inserts().length === 0 && !h.wizardShown() && h.message().length > 0);
   });
 
   await scenario('submit inserts the exact row once', async () => {
@@ -374,7 +383,7 @@ const route = (read, write) => chain => chain.steps.some(s => s.method === 'inse
     const writes = h.inserts();
     check('double click inserts once', writes.length === 1, `${writes.length} inserts`);
     const insert = writes[0] && writes[0].steps.find(s => s.method === 'insert');
-    const expected = { user_id: USER_1, form_version: VERSION, answers: { box1: true, box2: true } };
+    const expected = { user_id: USER_1, form_version: VERSION, answers: ALL_TRUE };
     const sent = insert && (Array.isArray(insert.args[0]) ? insert.args[0][0] : insert.args[0]);
     check('insert goes to creator_consent with the exact row',
       !!writes[0] && writes[0].table === 'creator_consent' && JSON.stringify(sent) === JSON.stringify(expected), JSON.stringify(sent));
@@ -415,7 +424,7 @@ const route = (read, write) => chain => chain.steps.some(s => s.method === 'inse
       boxesGone && !h.visible(h.el['creator-consent-submit']) && !h.visible(h.el['creator-consent-decline']) && !h.wizardShown());
     await h.open(); await tick();
     check('a later click checks again and shows the form again',
-      h.reads().length === 2 && h.formShown() && h.visible(h.el['creator-consent-boxes']) && h.boxes().length === 2
+      h.reads().length === 2 && h.formShown() && h.visible(h.el['creator-consent-boxes']) && h.boxes().length === 3
       && h.boxes().every(b => !b.checked) && h.visible(h.el['creator-consent-submit'])
       && h.visible(h.el['creator-consent-decline']) && h.message() === '', `reads ${h.reads().length}, message "${h.message()}"`);
   });
